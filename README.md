@@ -10,7 +10,7 @@
 
 ## Установка одной командой
 
-Сначала опубликуйте этот проект в публичном GitHub-репозитории. В команде замените `YOUR_GITHUB/setup-v1` на его адрес, а `n8n.example.com` — на свой домен.
+Репозиторий: [Dmitriy129/setup-v1](https://github.com/Dmitriy129/setup-v1). В команде замените `n8n.example.com` на свой домен.
 
 До запуска:
 
@@ -18,28 +18,15 @@
 2. Откройте входящие **TCP 80 и 443** в firewall провайдера и на сервере. Они должны быть свободны. SSH-порт оставьте доступным. Для запросов к реестрам образов и центру сертификации нужен исходящий HTTPS.
 3. Дождитесь применения DNS. Если используете Cloudflare, на этапе установки используйте режим **DNS only**.
 
-Выполните на сервере одним блоком:
+Выполните на сервере (для скачивания нужен `curl`):
 
 ```bash
-sudo bash -s -- YOUR_GITHUB/setup-v1 main n8n.example.com <<'BOOTSTRAP'
-set -euo pipefail
-repo=$1
-ref=$2
-domain=$3
-if ! command -v curl >/dev/null 2>&1; then
-  apt-get update
-  apt-get install -y ca-certificates curl
-fi
-installer=$(mktemp)
-trap 'rm -f "$installer"' EXIT
-curl --proto '=https' --tlsv1.2 -fsSL --retry 3 \
-  "https://raw.githubusercontent.com/$repo/$ref/install.sh" -o "$installer"
-bash "$installer" --repo "$repo" --ref "$ref" \
-  --domain "$domain" --modules postgres --timezone Europe/Moscow
-BOOTSTRAP
+curl -fsSL --retry 3 https://raw.githubusercontent.com/Dmitriy129/setup-v1/main/bootstrap.sh -o bootstrap.sh && sudo bash bootstrap.sh n8n.example.com
 ```
 
-Это одна shell-команда; отдельные ручные шаги по установке пакетов не требуются. Она сначала полностью скачивает установщик, затем выполняет его. Если вы уже root, можно убрать `sudo`.
+Весь подготовительный код находится в `bootstrap.sh`: он скачивает `install.sh` и запускает установку с PostgreSQL и часовым поясом Europe/Moscow по умолчанию. Оба скрипта выполняются только после успешного полного скачивания. Если вы уже root, можно убрать `sudo`.
+
+Если на минимальном образе Ubuntu нет `curl`, сначала выполните `sudo apt-get update && sudo apt-get install -y ca-certificates curl`.
 
 По завершении откройте **`https://ВАШ_ДОМЕН`**, создайте владельца n8n и начинайте собирать workflow. Это штатная первичная регистрация n8n. Не оставляйте новую инсталляцию с незавершённой регистрацией владельца.
 
@@ -72,6 +59,14 @@ Caddy сам получает и продлевает сертификат, HTTP
 
 ## Параметры
 
+`bootstrap.sh` принимает домен первым аргументом, затем необязательные параметры `--repo`, `--ref`, `--modules`, `--timezone`, `--dir`. Например:
+
+```bash
+sudo bash bootstrap.sh n8n.example.com --timezone UTC --modules postgres
+```
+
+Он использует `Dmitriy129/setup-v1` и `main` по умолчанию и передаёт параметры основному установщику:
+
 | Параметр `install.sh` | Значение |
 | --- | --- |
 | `--repo OWNER/REPO` | Публичный GitHub-репозиторий, обязательный |
@@ -81,7 +76,7 @@ Caddy сам получает и продлевает сертификат, HTTP
 | `--timezone Europe/Moscow` | Часовой пояс расписаний и контейнеров |
 | `--modules postgres` | Модули через запятую; PostgreSQL включён по умолчанию |
 
-Для воспроизводимой установки опубликуйте релизный тег и замените `main` в команде на него. Версии n8n, Caddy и PostgreSQL уже зафиксированы в сгенерированном `.env`; повторная установка не меняет их.
+Для воспроизводимой установки опубликуйте релизный тег, замените `main` в URL скачивания на него и добавьте `--ref ИМЯ_ТЕГА` к запуску `bootstrap.sh`. При использовании форка также измените репозиторий в URL и передайте `--repo OWNER/REPO`. Версии n8n, Caddy и PostgreSQL уже зафиксированы в сгенерированном `.env`; повторная установка не меняет их.
 
 `--modules none` позволяет **при первой установке** использовать встроенную SQLite без PostgreSQL. Основной рекомендуемый сценарий — PostgreSQL. Изменять тип базы повторным запуском нельзя: это требует отдельной миграции workflow и credentials, которую установщик намеренно не выполняет.
 

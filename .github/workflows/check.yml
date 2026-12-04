@@ -11,7 +11,7 @@ jobs:
       - name: Validate installer and Compose
         run: bash tests/check.sh
       - name: ShellCheck
-        run: shellcheck -x install.sh scripts/*.sh modules/postgres/init.sh tests/*.sh
+        run: shellcheck -x bootstrap.sh install.sh scripts/*.sh modules/postgres/init.sh tests/*.sh
 
   containers:
     runs-on: ubuntu-24.04
