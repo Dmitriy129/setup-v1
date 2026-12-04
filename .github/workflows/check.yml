@@ -1,0 +1,41 @@
+name: Check setup
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate installer and Compose
+        run: bash tests/check.sh
+      - name: ShellCheck
+        run: shellcheck -x install.sh scripts/*.sh modules/postgres/init.sh tests/*.sh
+
+  containers:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        modules: [postgres, none]
+    steps:
+      - uses: actions/checkout@v6
+      - name: Configure isolated test project
+        run: bash scripts/configure.sh --domain n8n.example.com --modules '${{ matrix.modules }}'
+      - name: Validate Caddy and start n8n with runners
+        run: |
+          docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+          docker compose up -d --wait --wait-timeout 240 n8n runners
+          docker compose exec -T n8n node -e "fetch('http://127.0.0.1:5678/healthz/readiness').then(r=>process.exit(r.ok?0:1))"
+      - name: Check persistence after container recreation
+        run: |
+          docker compose exec -T n8n node -e "require('node:fs').writeFileSync('/home/node/.n8n/smoke-marker','persistent')"
+          docker compose up -d --force-recreate --wait --wait-timeout 240 n8n runners
+          docker compose exec -T n8n node -e "if(require('node:fs').readFileSync('/home/node/.n8n/smoke-marker','utf8')!=='persistent')process.exit(1)"
+      - name: Logs
+        if: failure()
+        run: docker compose logs --tail=100
+      - name: Cleanup test volumes
+        if: always()
+        run: docker compose down --volumes
+
